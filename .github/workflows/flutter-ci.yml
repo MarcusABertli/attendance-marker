@@ -1,0 +1,183 @@
+name: VIBRANZA Staff App CI/CD
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment"
+        required: true
+        default: "production"
+        type: choice
+        options:
+          - production
+          - staging
+          - development
+      api_base_url:
+        description: "Optional API_BASE_URL override (uses vars.API_BASE_URL when omitted)"
+        required: false
+        type: string
+      create_release:
+        description: "Publish a GitHub Release with the built APK"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  analyze-and-test:
+    name: Analyze & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure no hardcoded backend URLs in lib/
+        run: |
+          if grep -rnE "192\.168\.|10\.0\.2\.2|localhost:8000|127\.0\.0\.1:8000" lib/; then
+            echo "ERROR: Hardcoded backend URL detected in lib/. Pass --dart-define=API_BASE_URL=... instead."
+            exit 1
+          fi
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Dart dependencies
+        run: flutter pub get
+
+      - name: Run Flutter static analyzer
+        run: flutter analyze --fatal-infos
+
+      - name: Run Flutter unit & widget tests
+        run: flutter test
+
+  verify-android-pr:
+    name: Verify Android PR Build
+    needs: analyze-and-test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build Android verification APK
+        run: |
+          flutter pub get
+          flutter build apk --release --dart-define=API_BASE_URL="${{ vars.API_BASE_URL || 'https://example.invalid/api' }}"
+
+  build-release-apk:
+    name: Build Android Release APK
+    needs: analyze-and-test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Validate required API_BASE_URL
+        id: config
+        env:
+          INPUT_URL: ${{ github.event.inputs.api_base_url }}
+          VAR_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          RESOLVED_URL="${INPUT_URL:-$VAR_URL}"
+          if [ -z "$RESOLVED_URL" ]; then
+            echo "ERROR: API_BASE_URL is required for every CI/CD release build."
+            echo "Configure GitHub Environment/Repository variable vars.API_BASE_URL or supply inputs.api_base_url."
+            exit 1
+          fi
+          echo "api_base_url=$RESOLVED_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Configure optional Android release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android/app/upload-keystore.jks
+            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
+              "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+            echo "Release signing keystore configured."
+          else
+            echo "Release keystore secrets not set; using fallback signing configuration."
+          fi
+
+      - name: Build Android release APK
+        env:
+          API_URL: ${{ steps.config.outputs.api_base_url }}
+        run: |
+          flutter pub get
+          flutter build apk --release --dart-define=API_BASE_URL="$API_URL"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/vibranza-staff-app-release.apk
+          sha256sum dist/vibranza-staff-app-release.apk > dist/vibranza-staff-app-release.apk.sha256
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibranza-staff-app-apk
+          path: |
+            dist/vibranza-staff-app-release.apk
+            dist/vibranza-staff-app-release.apk.sha256
+          retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-release-apk
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vibranza-staff-app-apk
+          path: dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/vibranza-staff-app-release.apk
+            dist/vibranza-staff-app-release.apk.sha256
+          generate_release_notes: true
