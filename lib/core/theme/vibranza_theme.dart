@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// VIBRANZA // 27 high-contrast dark & daylight themes designed for rapid
 /// outdoor/hall staff scanning during a crowded college festival.
