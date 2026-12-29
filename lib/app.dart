@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'core/network/api_client.dart';
@@ -134,6 +134,8 @@ class _AppRootViewState extends State<_AppRootView> {
       navigatorKey: _navKey,
       title: 'VIBRANZA Staff',
       debugShowCheckedModeBanner: false,
+      builder: (context, child) =>
+          MaterialUiCompatibilityBridge(child: child ?? const SizedBox()),
       theme: VibranzaTheme.lightTheme(),
       darkTheme: VibranzaTheme.darkTheme(),
       themeMode: auth.themeMode,
