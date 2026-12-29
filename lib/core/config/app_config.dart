@@ -4,9 +4,8 @@ class AppConfig {
 
   static const String appTitle = 'VIBRANZA // 27 Staff';
 
-  /// Central API configuration injected at build/run time via:
+  /// Central API configuration injected at build/run time via CI/CD:
   /// `--dart-define=API_BASE_URL=https://your-production-domain/api/`
-  /// or configured at runtime from the Server URL dialog on the Login screen.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: '',

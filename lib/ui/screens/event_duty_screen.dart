@@ -320,49 +320,47 @@ class _EventDutyScreenState extends State<EventDutyScreen> {
                       icon: const Icon(Icons.qr_code_scanner_rounded, size: 24),
                       label: const Text('SCAN QR ATTENDANCE'),
                     ),
-                    if (group?.canSpotRegister == true) ...[
-                      const SizedBox(height: 12),
-                      if (selected.allowsSpotRegistration)
-                        OutlinedButton.icon(
-                          key: const Key('open_spot_registration_button'),
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => SpotRegistrationScreen(
-                                  event: selected,
-                                ),
+                    const SizedBox(height: 12),
+                    if (selected.allowsSpotRegistration)
+                      OutlinedButton.icon(
+                        key: const Key('open_spot_registration_button'),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => SpotRegistrationScreen(
+                                event: selected,
                               ),
-                            );
-                          },
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(54),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
                             ),
-                          ),
-                          icon: const Icon(Icons.person_add_alt_1_rounded),
-                          label: const Text(
-                            'SPOT REGISTRATION',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        )
-                      else
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.grey.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Text(
-                            'Spot registration is disabled or closed for this event.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 13),
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(54),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                    ],
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                        label: const Text(
+                          'SPOT REGISTRATION',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'Spot registration is disabled or closed for this event.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 13),
+                        ),
+                      ),
                     if (group?.canEntryVerify == true &&
                         selected.supportsSchoolEntry) ...[
                       const SizedBox(height: 12),

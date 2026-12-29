@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/vibranza_theme.dart';
+import '../../data/models/kitchen_models.dart';
+import '../../state/auth_controller.dart';
 import '../../state/kitchen_duty_controller.dart';
 import '../widgets/qr_scanner_view.dart';
 import 'kitchen_result_screen.dart';
@@ -22,7 +24,10 @@ class _KitchenDutyScreenState extends State<KitchenDutyScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<KitchenDutyController>().loadConfig();
+      final group = context.read<AuthController>().group;
+      final kitchen = context.read<KitchenDutyController>();
+      kitchen.syncFromGroup(group);
+      kitchen.loadConfig();
     });
   }
 
@@ -67,15 +72,58 @@ class _KitchenDutyScreenState extends State<KitchenDutyScreen> {
     }
   }
 
+  String _day1PolicyText(KitchenConfig? cfg) {
+    if (cfg == null) return 'Loading Day 1 meal policy...';
+    if (cfg.day1SchoolMealPolicy == 'FREE_FOR_VERIFIED_ENTRY') {
+      return 'Policy: Free meal for verified ₹${cfg.day1SchoolEntryFee} school entry.';
+    }
+    if (cfg.day1SchoolMealPolicy == 'NOT_ELIGIBLE') {
+      return 'Policy: Food stalls only (no meal coupons).';
+    }
+    return 'Policy: Paid meal (₹${cfg.day1SchoolEntryFee} pass excludes free meal).';
+  }
+
+  String _day2PolicyText(KitchenConfig? cfg) {
+    if (cfg == null) return 'Loading Day 2 eligibility thresholds...';
+    return '${cfg.day2FreeMealMinCompetitions}+ competitions: Free Meal • '
+        '${cfg.day2FreeConcertMinCompetitions}+ competitions: Free Meal & Concert.';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
     final kitchen = context.watch<KitchenDutyController>();
     final scheme = Theme.of(context).colorScheme;
     final cfg = kitchen.config;
+    final group = auth.group;
+
+    final allowDay1 = cfg != null
+        ? cfg.canDay1Kitchen
+        : (group?.canDay1Kitchen ?? kitchen.hasDay1);
+    final allowDay2 = cfg != null
+        ? cfg.canDay2Kitchen
+        : (group?.canDay2Kitchen ?? kitchen.hasDay2);
+    final hasBothDays = allowDay1 && allowDay2;
+    final hasAnyDay = allowDay1 || allowDay2;
+
+    final String appBarTitle;
+    if (hasBothDays) {
+      appBarTitle = 'Kitchen Duty';
+    } else if (allowDay1) {
+      appBarTitle = 'Day 1 Kitchen Duty';
+    } else if (allowDay2) {
+      appBarTitle = 'Day 2 Kitchen Duty';
+    } else {
+      appBarTitle = 'Kitchen Duty';
+    }
+
+    final int activeDay = hasBothDays
+        ? kitchen.selectedDay
+        : (allowDay1 ? 1 : (allowDay2 ? 2 : kitchen.selectedDay));
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kitchen Duty'),
+        title: Text(appBarTitle),
         actions: [
           IconButton(
             tooltip: 'Reload Policy',
@@ -118,85 +166,157 @@ class _KitchenDutyScreenState extends State<KitchenDutyScreen> {
                     ),
                   ),
                 ],
-                Text(
-                  'SELECT FESTIVAL DAY',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                    color: scheme.onSurface.withValues(alpha: 0.65),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _DayCard(
-                  key: const Key('kitchen_day_1_card'),
-                  selected: kitchen.selectedDay == 1,
-                  title: 'Day 1 – School Festival',
-                  dateLabel: '15 January 2027 • School Level',
-                  policyLabel: cfg == null
-                      ? 'Loading Day 1 meal policy...'
-                      : cfg.day1SchoolMealPolicy == 'FREE_FOR_VERIFIED_ENTRY'
-                          ? 'Policy: Free meal for verified ₹${cfg.day1SchoolEntryFee} school entry.'
-                          : cfg.day1SchoolMealPolicy == 'NOT_ELIGIBLE'
-                              ? 'Policy: Food stalls only (no meal coupons).'
-                              : 'Policy: Paid meal (₹${cfg.day1SchoolEntryFee} pass excludes free meal).',
-                  icon: Icons.school_rounded,
-                  onTap: () => kitchen.selectDay(1),
-                ),
-                const SizedBox(height: 12),
-                _DayCard(
-                  key: const Key('kitchen_day_2_card'),
-                  selected: kitchen.selectedDay == 2,
-                  title: 'Day 2 – College Festival',
-                  dateLabel: '16 January 2027 • College Level',
-                  policyLabel: cfg == null
-                      ? 'Loading Day 2 eligibility thresholds...'
-                      : '${cfg.day2FreeMealMinCompetitions}+ competitions: Free Meal • '
-                          '${cfg.day2FreeConcertMinCompetitions}+ competitions: Free Meal & Concert.',
-                  icon: Icons.apartment_rounded,
-                  onTap: () => kitchen.selectDay(2),
-                ),
-                const SizedBox(height: 24),
-                ElevatedButton.icon(
-                  key: const Key('scan_kitchen_ticket_button'),
-                  onPressed: kitchen.isValidating ? null : _scanMealTicket,
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(62),
-                  ),
-                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 28),
-                  label: Text(
-                    'SCAN TICKET (DAY ${kitchen.selectedDay})',
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.info_outline, size: 18, color: scheme.primary),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'Official Meal Verification Rules',
-                              style: TextStyle(fontWeight: FontWeight.w800),
+                if (!hasAnyDay)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.no_meals_outlined,
+                            size: 44,
+                            color: scheme.onSurface.withValues(alpha: 0.5),
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'No Kitchen Day Assigned',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Ask the administrator to enable Day 1 or Day 2 Kitchen Duty for this group.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onSurface.withValues(alpha: 0.72),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          '• All eligibility checks and duplicate blocks run on the Django server.\n'
-                          '• Day 2 counts active, verified non-concert competitions (including team members).\n'
-                          '• A meal is recorded as claimed only when you tap "Confirm Meal Given".',
-                          style: TextStyle(fontSize: 13, height: 1.45),
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (hasBothDays) ...[
+                  Text(
+                    'SELECT FESTIVAL DAY',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                      color: scheme.onSurface.withValues(alpha: 0.65),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  _DayCard(
+                    key: const Key('kitchen_day_1_card'),
+                    selected: activeDay == 1,
+                    showRadio: true,
+                    title: 'Day 1 – School Festival',
+                    dateLabel: '15 January 2027 • School Level',
+                    policyLabel: _day1PolicyText(cfg),
+                    icon: Icons.school_rounded,
+                    onTap: () => kitchen.selectDay(1),
+                  ),
+                  const SizedBox(height: 12),
+                  _DayCard(
+                    key: const Key('kitchen_day_2_card'),
+                    selected: activeDay == 2,
+                    showRadio: true,
+                    title: 'Day 2 – College Festival',
+                    dateLabel: '16 January 2027 • College Level',
+                    policyLabel: _day2PolicyText(cfg),
+                    icon: Icons.apartment_rounded,
+                    onTap: () => kitchen.selectDay(2),
+                  ),
+                ] else if (allowDay1) ...[
+                  Text(
+                    'ACTIVE KITCHEN SHIFT',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                      color: scheme.onSurface.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _DayCard(
+                    key: const Key('kitchen_day_1_card'),
+                    selected: true,
+                    showRadio: false,
+                    title: 'Day 1 – School Festival',
+                    dateLabel: '15 January 2027 • School Level',
+                    policyLabel: _day1PolicyText(cfg),
+                    icon: Icons.school_rounded,
+                    onTap: null,
+                  ),
+                ] else if (allowDay2) ...[
+                  Text(
+                    'ACTIVE KITCHEN SHIFT',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                      color: scheme.onSurface.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _DayCard(
+                    key: const Key('kitchen_day_2_card'),
+                    selected: true,
+                    showRadio: false,
+                    title: 'Day 2 – College Festival',
+                    dateLabel: '16 January 2027 • College Level',
+                    policyLabel: _day2PolicyText(cfg),
+                    icon: Icons.apartment_rounded,
+                    onTap: null,
+                  ),
+                ],
+                if (hasAnyDay) ...[
+                  const SizedBox(height: 24),
+                  ElevatedButton.icon(
+                    key: const Key('scan_kitchen_ticket_button'),
+                    onPressed: kitchen.isValidating ? null : _scanMealTicket,
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(62),
+                    ),
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 28),
+                    label: Text(
+                      'SCAN TICKET (DAY $activeDay)',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.info_outline, size: 18, color: scheme.primary),
+                              const SizedBox(width: 8),
+                              const Text(
+                                'Official Meal Verification Rules',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            activeDay == 1
+                                ? '• All eligibility checks and duplicate blocks run on the Django server.\n'
+                                    '• Day 1 checks the scanned School ticket holder against the Day 1 meal policy.\n'
+                                    '• A meal is recorded as claimed only when you tap "Confirm Meal Given".'
+                                : '• All eligibility checks and duplicate blocks run on the Django server.\n'
+                                    '• Day 2 counts active, verified non-concert competitions for the scanned ticket holder.\n'
+                                    '• A meal is recorded as claimed only when you tap "Confirm Meal Given".',
+                            style: const TextStyle(fontSize: 13, height: 1.45),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -230,15 +350,17 @@ class _KitchenDutyScreenState extends State<KitchenDutyScreen> {
 
 class _DayCard extends StatelessWidget {
   final bool selected;
+  final bool showRadio;
   final String title;
   final String dateLabel;
   final String policyLabel;
   final IconData icon;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _DayCard({
     super.key,
     required this.selected,
+    required this.showRadio,
     required this.title,
     required this.dateLabel,
     required this.policyLabel,
@@ -304,10 +426,16 @@ class _DayCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: selected ? scheme.primary : Colors.grey,
-              ),
+              if (showRadio)
+                Icon(
+                  selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                  color: selected ? scheme.primary : Colors.grey,
+                )
+              else
+                Icon(
+                  Icons.verified_outlined,
+                  color: scheme.primary,
+                ),
             ],
           ),
         ),

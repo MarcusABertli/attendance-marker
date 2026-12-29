@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../core/config/app_config.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../core/storage/token_storage.dart';
@@ -49,11 +48,6 @@ class AuthController extends ChangeNotifier {
     _status = AuthStatus.initializing;
     _errorMessage = null;
     notifyListeners();
-
-    final savedUrl = await _storage.readBaseUrl();
-    if (savedUrl != null && savedUrl.trim().isNotEmpty) {
-      _apiClient.setBaseUrl(savedUrl);
-    }
 
     final savedTheme = await _storage.readThemeMode();
     if (savedTheme == 'light') {
@@ -156,14 +150,6 @@ class AuthController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-  }
-
-  Future<void> updateBaseUrl(String rawUrl) async {
-    final normalized = AppConfig.normalizeBaseUrl(rawUrl);
-    _apiClient.setBaseUrl(normalized);
-    await _storage.writeBaseUrl(normalized);
-    _errorMessage = null;
-    notifyListeners();
   }
 
   Future<void> toggleThemeMode() async {

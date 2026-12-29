@@ -74,35 +74,6 @@ class KitchenResultScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (result.teamRoster.length > 1) ...[
-                        const Text(
-                          'TEAM PASS — SELECT MEMBER',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: result.teamRoster.map((member) {
-                            final isSelected =
-                                member.memberIndex == result.selectedMemberIndex;
-                            return ChoiceChip(
-                              selected: isSelected,
-                              label: Text(
-                                '${member.name}${member.isLeader ? ' (Lead)' : ''}',
-                              ),
-                              onSelected: kitchen.isValidating || kitchen.isConfirming
-                                  ? null
-                                  : (_) => kitchen.switchTeamMember(member.memberIndex),
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 14),
-                      ],
                       Container(
                         padding: const EdgeInsets.all(22),
                         decoration: BoxDecoration(

@@ -6,9 +6,9 @@ This document summarizes the Flutter client (`attendance-marker`), backend Djang
 
 ## 1. Architecture & Core Design
 
-- **Client**: Flutter (`lib/`), Provider state management, Material 3 dark & high-contrast light themes (`VibranzaTheme`), `FlutterSecureStorage` token & URL persistence, and `mobile_scanner` CameraX QR scanner.
-- **Backend**: Django + DRF `/api/staff-app/...` endpoints backed by `StaffGroup` (shared username + Django hashed password + `filter_horizontal = ("assigned_events",)` in Django Admin), transactional `select_for_update` locks, and configurable `SiteConfiguration` meal/entry thresholds.
-- **Configuration Policy**: Zero backend URLs are hardcoded in Dart (`lib/core/config/app_config.dart`). `AppConfig.apiBaseUrl` reads `String.fromEnvironment('API_BASE_URL', defaultValue: '')`, with a runtime Server Settings override on `LoginScreen`.
+- **Client**: Flutter (`lib/`), Provider state management, Material 3 dark & high-contrast light themes (`VibranzaTheme`), `FlutterSecureStorage` token persistence, and `mobile_scanner` CameraX QR scanner.
+- **Backend**: Django + DRF `/api/staff-app/...` endpoints backed by `StaffGroup` (shared username + Django hashed password + `filter_horizontal = ("assigned_events",)` + `can_day1_kitchen` / `can_day2_kitchen` in Django Admin), transactional `select_for_update` locks, and configurable `SiteConfiguration` meal/entry thresholds.
+- **Configuration Policy**: Zero backend URLs are hardcoded in Dart (`lib/core/config/app_config.dart`). `AppConfig.apiBaseUrl` reads `String.fromEnvironment('API_BASE_URL', defaultValue: '')` injected by CI/CD builds (with no runtime server URL gear dialog).
 
 ---
 
@@ -44,11 +44,11 @@ This document summarizes the Flutter client (`attendance-marker`), backend Djang
 
 - **Event Duty** (`DashboardScreen` -> `EventDutyScreen`): Shown only when `assigned_events` is non-empty. Event selector shows only assigned events.
   - **QR Attendance Scanning**: Maps server validation status to `<VALID>` (green), `<ALREADY CHECKED IN>` (amber), or `<INVALID>` (red).
-  - **Spot Registration**: Button shown only when `can_spot_register == true` and the event permits spot registration; fee and ticket creation run exclusively on Django.
+  - **Spot Registration**: Automatically appears whenever the selected assigned event permits spot registration; fee, ticket creation, and automatic `PRESENT` attendance run exclusively on Django.
   - **School Entry Gate (₹100 Check)**: For Day 1 / School-compatible events, verifies `entry_fee_paid` on the server and records atomic `entry_verified` + group attribution.
-- **Kitchen Duty** (`DashboardScreen` -> `KitchenDutyScreen`): Shown only when `can_kitchen_duty == true`.
-  - **Day 1 – School Festival** & **Day 2 – College Festival**: Evaluates server-side eligibility (excluding soft-deleted, cancelled, and concert-only registrations while inspecting team members as well as leaders) -> renders `FREE MEAL`, `PAID MEAL`, `NOT ELIGIBLE`, or `ALREADY CLAIMED`.
-  - Meals are claimed strictly via atomic backend write after staff explicitly taps **CONFIRM MEAL GIVEN**.
+- **Kitchen Duty** (`DashboardScreen` -> `KitchenDutyScreen`): Shown when `can_day1_kitchen` or `can_day2_kitchen` is enabled, rendering only Day 1 UI, only Day 2 UI, or both dynamically based on group permissions.
+  - **Day 1 – School Festival** & **Day 2 – College Festival**: Evaluates server-side eligibility for the scanned ticket holder (`Participant`) (excluding soft-deleted, cancelled, and concert-only registrations while counting competitions where the `Participant` appears as a leader or team member) -> renders `FREE MEAL`, `PAID MEAL`, `NOT ELIGIBLE`, or `ALREADY CLAIMED`.
+  - Meals are claimed strictly on `Participant` via atomic backend write after staff explicitly taps **CONFIRM MEAL GIVEN**.
 
 ---
 

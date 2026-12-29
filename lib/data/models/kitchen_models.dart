@@ -22,6 +22,8 @@ class KitchenDayInfo {
 }
 
 class KitchenConfig {
+  final bool canDay1Kitchen;
+  final bool canDay2Kitchen;
   final String day1SchoolEntryFee;
   final String day1SchoolMealPolicy;
   final int day2FreeMealMinCompetitions;
@@ -30,6 +32,8 @@ class KitchenConfig {
   final List<KitchenDayInfo> days;
 
   const KitchenConfig({
+    required this.canDay1Kitchen,
+    required this.canDay2Kitchen,
     required this.day1SchoolEntryFee,
     required this.day1SchoolMealPolicy,
     required this.day2FreeMealMinCompetitions,
@@ -48,22 +52,18 @@ class KitchenConfig {
             .whereType<Map<String, dynamic>>()
             .map(KitchenDayInfo.fromJson)
             .toList()
-        : const [
-            KitchenDayInfo(
-              day: 1,
-              title: 'Day 1 – School Festival',
-              date: '2027-01-15',
-              level: 'SCHOOL',
-            ),
-            KitchenDayInfo(
-              day: 2,
-              title: 'Day 2 – College Festival',
-              date: '2027-01-16',
-              level: 'COLLEGE',
-            ),
-          ];
+        : <KitchenDayInfo>[];
+
+    final hasDay1Flag = cfg.containsKey('can_day1_kitchen')
+        ? cfg['can_day1_kitchen'] == true
+        : days.any((d) => d.day == 1);
+    final hasDay2Flag = cfg.containsKey('can_day2_kitchen')
+        ? cfg['can_day2_kitchen'] == true
+        : days.any((d) => d.day == 2);
 
     return KitchenConfig(
+      canDay1Kitchen: hasDay1Flag,
+      canDay2Kitchen: hasDay2Flag,
       day1SchoolEntryFee: cfg['day1_school_entry_fee']?.toString() ?? '100.00',
       day1SchoolMealPolicy: cfg['day1_school_meal_policy']?.toString() ?? 'PAID_ONLY',
       day2FreeMealMinCompetitions:
@@ -83,32 +83,6 @@ enum KitchenEligibilityStatus {
   notEligible,
   alreadyClaimed,
   claimed,
-}
-
-class TeamRosterMember {
-  final int memberIndex;
-  final bool isLeader;
-  final String name;
-  final String classCourseDept;
-  final bool hasParticipantAccount;
-
-  const TeamRosterMember({
-    required this.memberIndex,
-    required this.isLeader,
-    required this.name,
-    required this.classCourseDept,
-    required this.hasParticipantAccount,
-  });
-
-  factory TeamRosterMember.fromJson(Map<String, dynamic> json) {
-    return TeamRosterMember(
-      memberIndex: (json['member_index'] as num?)?.toInt() ?? 0,
-      isLeader: json['is_leader'] == true,
-      name: json['name']?.toString() ?? 'Member',
-      classCourseDept: json['class_course_dept']?.toString() ?? '',
-      hasParticipantAccount: json['has_participant_account'] == true,
-    );
-  }
 }
 
 class KitchenCompetitionSummary {
@@ -145,8 +119,6 @@ class KitchenScanResult {
   final String teamName;
   final String participantName;
   final String institutionName;
-  final int selectedMemberIndex;
-  final List<TeamRosterMember> teamRoster;
   final int competitionCount;
   final List<KitchenCompetitionSummary> competitions;
   final bool freeFoodCoupon;
@@ -170,8 +142,6 @@ class KitchenScanResult {
     required this.teamName,
     required this.participantName,
     required this.institutionName,
-    required this.selectedMemberIndex,
-    required this.teamRoster,
     required this.competitionCount,
     required this.competitions,
     required this.freeFoodCoupon,
@@ -203,14 +173,6 @@ class KitchenScanResult {
     }
 
     final participant = (json['participant'] as Map<String, dynamic>?) ?? const {};
-    final rawRoster = json['team_roster'];
-    final roster = rawRoster is List
-        ? rawRoster
-            .whereType<Map<String, dynamic>>()
-            .map(TeamRosterMember.fromJson)
-            .toList()
-        : <TeamRosterMember>[];
-
     final rawComps = json['competitions'];
     final comps = rawComps is List
         ? rawComps
@@ -233,8 +195,6 @@ class KitchenScanResult {
       teamName: json['team_name']?.toString() ?? '',
       participantName: participant['name']?.toString() ?? 'Participant',
       institutionName: participant['institution_name']?.toString() ?? '',
-      selectedMemberIndex: (participant['member_index'] as num?)?.toInt() ?? 0,
-      teamRoster: roster,
       competitionCount: (json['competition_count'] as num?)?.toInt() ?? 0,
       competitions: comps,
       freeFoodCoupon: json['free_food_coupon'] == true,

@@ -90,7 +90,7 @@ class ApiClient {
     if (_baseUrl.trim().isEmpty) {
       throw const ApiException(
         message:
-            'Backend Server URL is not configured. Tap the settings icon to set your API URL or build with --dart-define=API_BASE_URL=...',
+            'Backend Server URL is not configured in this build. Rebuild with --dart-define=API_BASE_URL=...',
         isNetworkError: true,
       );
     }

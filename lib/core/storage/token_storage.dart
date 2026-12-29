@@ -6,16 +6,12 @@ abstract class TokenStorage {
   Future<void> writeToken(String token);
   Future<void> deleteToken();
 
-  Future<String?> readBaseUrl();
-  Future<void> writeBaseUrl(String baseUrl);
-
   Future<String?> readThemeMode();
   Future<void> writeThemeMode(String mode);
 }
 
 class SecureTokenStorage implements TokenStorage {
   static const _tokenKey = 'vb27_staff_group_token';
-  static const _baseUrlKey = 'vb27_staff_api_base_url';
   static const _themeModeKey = 'vb27_staff_theme_mode';
 
   final FlutterSecureStorage _storage;
@@ -35,13 +31,6 @@ class SecureTokenStorage implements TokenStorage {
 
   @override
   Future<void> deleteToken() => _storage.delete(key: _tokenKey);
-
-  @override
-  Future<String?> readBaseUrl() => _storage.read(key: _baseUrlKey);
-
-  @override
-  Future<void> writeBaseUrl(String baseUrl) =>
-      _storage.write(key: _baseUrlKey, value: baseUrl);
 
   @override
   Future<String?> readThemeMode() => _storage.read(key: _themeModeKey);

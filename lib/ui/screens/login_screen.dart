@@ -33,50 +33,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Future<void> _showServerConfigDialog() async {
-    final auth = context.read<AuthController>();
-    final urlCtrl = TextEditingController(text: auth.baseUrl);
-    final updated = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Backend Server URL'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter your VIBRANZA Django API URL (e.g. https://your-production-domain/api).',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: urlCtrl,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'API Base URL',
-                hintText: 'https://your-production-domain/api',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(urlCtrl.text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    urlCtrl.dispose();
-    if (updated != null && updated.trim().isNotEmpty && mounted) {
-      await auth.updateBaseUrl(updated);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
@@ -118,23 +74,14 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-                      Row(
-                        children: [
-                          IconButton(
-                            tooltip: 'Toggle Light/Dark Theme',
-                            onPressed: auth.toggleThemeMode,
-                            icon: Icon(
-                              auth.themeMode == ThemeMode.dark
-                                  ? Icons.light_mode_outlined
-                                  : Icons.dark_mode_outlined,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Configure Server URL',
-                            onPressed: _showServerConfigDialog,
-                            icon: const Icon(Icons.settings_outlined),
-                          ),
-                        ],
+                      IconButton(
+                        tooltip: 'Toggle Light/Dark Theme',
+                        onPressed: auth.toggleThemeMode,
+                        icon: Icon(
+                          auth.themeMode == ThemeMode.dark
+                              ? Icons.light_mode_outlined
+                              : Icons.dark_mode_outlined,
+                        ),
                       ),
                     ],
                   ),
@@ -274,7 +221,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 16),
                   Text(
                     auth.baseUrl.isEmpty
-                        ? 'Server URL not set — tap the settings gear icon above'
+                        ? 'Server URL not configured in this CI/CD build.'
                         : 'Server: ${auth.baseUrl}',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(

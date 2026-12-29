@@ -2,12 +2,14 @@ import 'package:flutter/foundation.dart';
 
 import '../core/network/api_exception.dart';
 import '../data/models/kitchen_models.dart';
+import '../data/models/staff_group.dart';
 import '../data/repositories/kitchen_duty_repository.dart';
 
 class KitchenDutyController extends ChangeNotifier {
   final KitchenDutyRepository _repository;
 
   KitchenConfig? _config;
+  List<int> _allowedDays = const [];
   int _selectedDay = 1;
   bool _isLoadingConfig = false;
   bool _isValidating = false;
@@ -19,7 +21,11 @@ class KitchenDutyController extends ChangeNotifier {
   KitchenDutyController(this._repository);
 
   KitchenConfig? get config => _config;
+  List<int> get allowedDays => _allowedDays;
   int get selectedDay => _selectedDay;
+  bool get hasDay1 => _allowedDays.contains(1);
+  bool get hasDay2 => _allowedDays.contains(2);
+  bool get hasMultipleDays => _allowedDays.length > 1;
   bool get isLoadingConfig => _isLoadingConfig;
   bool get isValidating => _isValidating;
   bool get isConfirming => _isConfirming;
@@ -27,8 +33,18 @@ class KitchenDutyController extends ChangeNotifier {
   String? get lastScannedQr => _lastScannedQr;
   KitchenScanResult? get lastResult => _lastResult;
 
+  void syncFromGroup(StaffGroup? group) {
+    final days = group?.allowedKitchenDays ?? const <int>[];
+    _allowedDays = days;
+    if (_allowedDays.isNotEmpty && !_allowedDays.contains(_selectedDay)) {
+      _selectedDay = _allowedDays.first;
+    }
+    notifyListeners();
+  }
+
   void selectDay(int day) {
     if (day != 1 && day != 2) return;
+    if (_allowedDays.isNotEmpty && !_allowedDays.contains(day)) return;
     _selectedDay = day;
     _errorMessage = null;
     notifyListeners();
@@ -39,7 +55,18 @@ class KitchenDutyController extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      _config = await _repository.fetchConfig();
+      final cfg = await _repository.fetchConfig();
+      _config = cfg;
+      final cfgDays = [
+        if (cfg.canDay1Kitchen) 1,
+        if (cfg.canDay2Kitchen) 2,
+      ];
+      if (cfgDays.isNotEmpty) {
+        _allowedDays = cfgDays;
+        if (!_allowedDays.contains(_selectedDay)) {
+          _selectedDay = _allowedDays.first;
+        }
+      }
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (_) {
@@ -50,10 +77,7 @@ class KitchenDutyController extends ChangeNotifier {
     }
   }
 
-  Future<KitchenScanResult?> validateTicket(
-    String qrPayload, {
-    int memberIndex = 0,
-  }) async {
+  Future<KitchenScanResult?> validateTicket(String qrPayload) async {
     _isValidating = true;
     _errorMessage = null;
     _lastScannedQr = qrPayload;
@@ -62,7 +86,6 @@ class KitchenDutyController extends ChangeNotifier {
       final res = await _repository.validateTicket(
         qrPayload: qrPayload,
         day: _selectedDay,
-        memberIndex: memberIndex,
       );
       _lastResult = res;
       return res;
@@ -78,12 +101,6 @@ class KitchenDutyController extends ChangeNotifier {
     }
   }
 
-  Future<KitchenScanResult?> switchTeamMember(int memberIndex) async {
-    final qr = _lastScannedQr;
-    if (qr == null || qr.isEmpty) return null;
-    return validateTicket(qr, memberIndex: memberIndex);
-  }
-
   Future<KitchenScanResult?> confirmMealGiven() async {
     final qr = _lastScannedQr;
     final current = _lastResult;
@@ -96,7 +113,6 @@ class KitchenDutyController extends ChangeNotifier {
       final res = await _repository.confirmMeal(
         qrPayload: qr,
         day: _selectedDay,
-        memberIndex: current.selectedMemberIndex,
       );
       _lastResult = res;
       return res;
@@ -119,6 +135,7 @@ class KitchenDutyController extends ChangeNotifier {
 
   void reset() {
     _config = null;
+    _allowedDays = const [];
     _selectedDay = 1;
     _errorMessage = null;
     _lastScannedQr = null;

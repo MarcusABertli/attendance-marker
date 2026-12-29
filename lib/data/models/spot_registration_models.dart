@@ -75,6 +75,7 @@ class SpotRegistrationResult {
   final String message;
   final String calculatedFee;
   final String paymentStatus;
+  final String attendanceStatus;
   final String ticketId;
   final String participantName;
   final String eventName;
@@ -87,6 +88,7 @@ class SpotRegistrationResult {
     required this.message,
     required this.calculatedFee,
     required this.paymentStatus,
+    required this.attendanceStatus,
     required this.ticketId,
     required this.participantName,
     required this.eventName,
@@ -105,6 +107,9 @@ class SpotRegistrationResult {
       paymentStatus: json['payment_status']?.toString() ??
           reg['payment_status']?.toString() ??
           '',
+      attendanceStatus: json['attendance_status']?.toString() ??
+          reg['attendance_status']?.toString() ??
+          'PRESENT',
       ticketId: reg['ticket_id']?.toString() ?? '',
       participantName: reg['team_name']?.toString().isNotEmpty == true
           ? '${reg['team_name']} (${reg['leader_name'] ?? ''})'

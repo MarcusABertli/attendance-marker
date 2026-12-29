@@ -13,23 +13,16 @@ import 'package:vibranza_staff_app/core/storage/token_storage.dart';
 
 class MemoryTokenStorage implements TokenStorage {
   String? token;
-  String? baseUrl;
   String? themeMode;
 
   @override
   Future<void> deleteToken() async => token = null;
 
   @override
-  Future<String?> readBaseUrl() async => baseUrl;
-
-  @override
   Future<String?> readThemeMode() async => themeMode;
 
   @override
   Future<String?> readToken() async => token;
-
-  @override
-  Future<void> writeBaseUrl(String baseUrl) async => this.baseUrl = baseUrl;
 
   @override
   Future<void> writeThemeMode(String mode) async => themeMode = mode;
@@ -136,11 +129,9 @@ http.Response _jsonResp(Map<String, dynamic> body, [int statusCode = 200]) {
 
 void main() {
   testWidgets(
-      'Login, permission-gated dashboard, event dropdown, QR states, and spot permission',
+      'Login, permission-gated dashboard, event dropdown, QR states, and automatic spot registration',
       (WidgetTester tester) async {
     final storage = MemoryTokenStorage();
-    var canSpot = false;
-    var canKitchen = false;
     var spotSubmitted = false;
 
     final mockHttp = MockClient((request) async {
@@ -164,8 +155,9 @@ void main() {
               'id': 7,
               'name': 'Stage Desk A',
               'username': 'stage_a',
-              'can_spot_register': canSpot,
-              'can_kitchen_duty': canKitchen,
+              'can_day1_kitchen': false,
+              'can_day2_kitchen': false,
+              'can_kitchen_duty': false,
               'is_active': true,
               'assigned_events': [
                 _sampleEventJson(id: 23, name: 'Project Victor', day: 2, allowsSpot: true),
@@ -245,15 +237,17 @@ void main() {
         return http.Response(
           jsonEncode({
             'success': true,
-            'message': 'Spot registration completed',
+            'message': 'Spot registration completed & attendance marked',
             'calculated_fee': '100.00',
             'payment_status': 'SPOT_PAID',
+            'attendance_status': 'PRESENT',
             'email_sent': true,
             'email_message': 'Ticket confirmed',
             'registration': {
               'ticket_id': 'VB27-E23-SPOT001',
               'leader_name': body['full_name'],
               'payment_status': 'SPOT_PAID',
+              'attendance_status': 'PRESENT',
               'event': {'title': 'Project Victor'},
             },
           }),
@@ -277,6 +271,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // 0. Gear settings button must not exist on LoginScreen
+    expect(find.byIcon(Icons.settings_outlined), findsNothing);
+
     // 1. Invalid login displays clear error
     await tester.enterText(find.byKey(const Key('login_username_field')), 'stage_a');
     await tester.enterText(find.byKey(const Key('login_password_field')), 'wrong');
@@ -285,8 +282,7 @@ void main() {
     expect(find.text('Invalid group username or password.'), findsOneWidget);
     expect(storage.token, isNull);
 
-    // 2. Valid login with canSpot=true, canKitchen=false
-    canSpot = true;
+    // 2. Valid login with Event Duty (no kitchen flags)
     await tester.enterText(find.byKey(const Key('login_password_field')), 'secret123');
     await tester.tap(find.byKey(const Key('login_submit_button')));
     await tester.pumpAndSettle();
@@ -296,10 +292,25 @@ void main() {
     expect(find.byKey(const Key('module_event_duty')), findsOneWidget);
     expect(find.byKey(const Key('module_kitchen_duty')), findsNothing);
 
-    // 3. Open Event Duty -> verify dropdown shows ONLY the 2 assigned events
+    // 3. Open Event Duty -> Spot Registration appears automatically for enabled event
     await tester.tap(find.byKey(const Key('module_event_duty')));
     await tester.pumpAndSettle();
     expect(find.text('Project Victor'), findsWidgets);
+    expect(find.byKey(const Key('open_spot_registration_button')), findsOneWidget);
+
+    // Switch to Spider Sense Improv (allowsSpot=false) -> Spot Registration hidden
+    await tester.tap(find.byKey(const Key('assigned_event_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Spider Sense Improv').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('open_spot_registration_button')), findsNothing);
+    expect(find.text('Spot registration is disabled or closed for this event.'), findsOneWidget);
+
+    // Switch back to Project Victor
+    await tester.tap(find.byKey(const Key('assigned_event_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Project Victor').last);
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('open_spot_registration_button')), findsOneWidget);
 
     // 4. Scan Valid QR -> Green VALID result screen
@@ -334,7 +345,7 @@ void main() {
     await tester.tap(find.text('Back to Event'));
     await tester.pumpAndSettle();
 
-    // 7. Spot Registration flow
+    // 7. Spot Registration flow -> verifies automatic PRESENT badge
     await tester.tap(find.byKey(const Key('open_spot_registration_button')));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextFormField, 'Full Name *'), 'Diya Spot');
@@ -353,10 +364,11 @@ void main() {
 
     expect(spotSubmitted, isTrue);
     expect(find.text('VB27-E23-SPOT001'), findsOneWidget);
+    expect(find.text('ATTENDANCE: PRESENT'), findsOneWidget);
   });
 
   testWidgets(
-      'Kitchen Duty eligibility states, Confirm Meal Given, duplicate claim, and 401 expiry',
+      'Dynamic Day 2-only Kitchen UI, eligibility states, Confirm Meal Given, duplicate claim, and 401 expiry',
       (WidgetTester tester) async {
     final storage = MemoryTokenStorage()..token = 'kitchen-token';
     var mealClaimed = false;
@@ -380,9 +392,10 @@ void main() {
             'success': true,
             'group': {
               'id': 8,
-              'name': 'Kitchen Crew',
-              'username': 'kitchen_1',
-              'can_spot_register': false,
+              'name': 'Kitchen Crew Day 2',
+              'username': 'kitchen_d2',
+              'can_day1_kitchen': false,
+              'can_day2_kitchen': true,
               'can_kitchen_duty': true,
               'is_active': true,
               'assigned_events': [],
@@ -397,11 +410,21 @@ void main() {
           jsonEncode({
             'success': true,
             'config': {
+              'can_day1_kitchen': false,
+              'can_day2_kitchen': true,
               'day1_school_entry_fee': '100.00',
               'day1_school_meal_policy': 'PAID_ONLY',
               'day2_free_meal_min_competitions': 2,
               'day2_free_concert_min_competitions': 3,
               'day2_paid_meal_allowed_for_below_threshold': true,
+              'days': [
+                {
+                  'day': 2,
+                  'title': 'Day 2 – College Festival',
+                  'date': '2027-01-16',
+                  'level': 'COLLEGE',
+                },
+              ],
             },
           }),
           200,
@@ -409,6 +432,8 @@ void main() {
       }
 
       if (path.endsWith('/staff-app/kitchen/validate/')) {
+        expect(body['day'], 2);
+        expect(body.containsKey('member_index'), isFalse);
         final qr = body['qr_payload'];
         if (qr == 'kitchen-free-qr') {
           return _jsonResp({
@@ -427,12 +452,7 @@ void main() {
               'name': 'Neha Menon',
               'institution_name': 'Christ College',
               'ticket_id': 'VB27-E23-FREE1',
-              'member_index': 0,
-              'is_leader': true,
             },
-            'team_roster': [
-              {'member_index': 0, 'is_leader': true, 'name': 'Neha Menon'}
-            ],
             'competition_count': 3,
             'competitions': [
               {'event_id': 23, 'event_name': 'Project Victor', 'ticket_id': 'VB27-E23-FREE1'},
@@ -442,7 +462,7 @@ void main() {
             'can_confirm': !mealClaimed,
             'already_claimed': mealClaimed,
             'claimed_at': mealClaimed ? '2027-01-16T13:05:00+05:30' : null,
-            'claimed_by_group': mealClaimed ? 'Kitchen Crew' : null,
+            'claimed_by_group': mealClaimed ? 'Kitchen Crew Day 2' : null,
           });
         }
         if (qr == 'kitchen-paid-qr') {
@@ -457,8 +477,6 @@ void main() {
             'participant': {
               'name': 'Paid Student',
               'ticket_id': 'VB27-E40-CONCERT',
-              'member_index': 0,
-              'is_leader': true,
             },
             'competition_count': 0,
             'free_food_coupon': false,
@@ -479,8 +497,6 @@ void main() {
             'participant': {
               'name': 'School Kid',
               'ticket_id': 'VB27-E15-SCH1',
-              'member_index': 0,
-              'is_leader': true,
             },
             'can_confirm': false,
           });
@@ -495,12 +511,10 @@ void main() {
           'participant': {
             'name': 'Duplicate Diner',
             'ticket_id': 'VB27-E23-DUP1',
-            'member_index': 0,
-            'is_leader': true,
           },
           'already_claimed': true,
           'claimed_at': '2027-01-16T12:30:00+05:30',
-          'claimed_by_group': 'Kitchen Crew',
+          'claimed_by_group': 'Kitchen Crew Day 2',
         }, 409);
       }
 
@@ -516,7 +530,7 @@ void main() {
             'participant': {'name': 'Neha Menon', 'ticket_id': 'VB27-E23-FREE1'},
             'already_claimed': true,
             'claimed_at': '2027-01-16T13:05:00+05:30',
-            'claimed_by_group': 'Kitchen Crew',
+            'claimed_by_group': 'Kitchen Crew Day 2',
           }, 409);
         }
         mealClaimed = true;
@@ -531,8 +545,6 @@ void main() {
           'participant': {
             'name': 'Neha Menon',
             'ticket_id': 'VB27-E23-FREE1',
-            'member_index': 0,
-            'is_leader': true,
           },
           'competition_count': 3,
           'free_food_coupon': true,
@@ -540,7 +552,7 @@ void main() {
           'can_confirm': false,
           'already_claimed': true,
           'claimed_at': '2027-01-16T13:05:00+05:30',
-          'claimed_by_group': 'Kitchen Crew',
+          'claimed_by_group': 'Kitchen Crew Day 2',
         });
       }
 
@@ -560,24 +572,27 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Auto-restores session with Kitchen Duty ONLY (no Event Duty)
+    // Auto-restores session with Kitchen Duty Day 2 ONLY
     expect(find.byKey(const Key('module_kitchen_duty')), findsOneWidget);
     expect(find.byKey(const Key('module_event_duty')), findsNothing);
+    expect(find.text('DAY 2 • COLLEGE'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('module_kitchen_duty')));
     await tester.pumpAndSettle();
 
-    // Switch to Day 2 – College Festival
-    await tester.tap(find.byKey(const Key('kitchen_day_2_card')));
-    await tester.pumpAndSettle();
+    // Day 2 UI is dynamically shown without Day 1 card or day selector
+    expect(find.text('Day 2 Kitchen Duty'), findsOneWidget);
+    expect(find.byKey(const Key('kitchen_day_1_card')), findsNothing);
+    expect(find.byKey(const Key('kitchen_day_2_card')), findsOneWidget);
     expect(find.text('SCAN TICKET (DAY 2)'), findsOneWidget);
 
-    // 1. Free Meal -> shows Confirm Meal Given button -> confirm meal -> claimed
+    // 1. Free Meal -> no team switcher -> Confirm Meal Given -> claimed
     await tester.tap(find.byKey(const Key('scan_kitchen_ticket_button')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('stub_emit_kitchen_free')));
     await tester.pumpAndSettle();
 
+    expect(find.text('TEAM PASS — SELECT MEMBER'), findsNothing);
     expect(find.text('FREE MEAL'), findsOneWidget);
     expect(find.text('Neha Menon'), findsOneWidget);
     expect(find.byKey(const Key('confirm_meal_given_button')), findsOneWidget);
@@ -619,6 +634,140 @@ void main() {
 
     expect(find.byKey(const Key('login_submit_button')), findsOneWidget);
     expect(storage.token, isNull);
+  });
+
+  testWidgets('Dynamic Day 1-only Kitchen UI hides Day 2 card and targets Day 1',
+      (WidgetTester tester) async {
+    final storage = MemoryTokenStorage()..token = 'kitchen-d1-token';
+    final mockHttp = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/staff-app/auth/me/')) {
+        return _jsonResp({
+          'success': true,
+          'group': {
+            'id': 9,
+            'name': 'Kitchen Crew Day 1',
+            'username': 'kitchen_d1',
+            'can_day1_kitchen': true,
+            'can_day2_kitchen': false,
+            'can_kitchen_duty': true,
+            'is_active': true,
+            'assigned_events': [],
+          },
+        });
+      }
+      if (path.endsWith('/staff-app/kitchen/config/')) {
+        return _jsonResp({
+          'success': true,
+          'config': {
+            'can_day1_kitchen': true,
+            'can_day2_kitchen': false,
+            'day1_school_entry_fee': '100.00',
+            'day1_school_meal_policy': 'FREE_FOR_VERIFIED_ENTRY',
+            'day2_free_meal_min_competitions': 2,
+            'day2_free_concert_min_competitions': 3,
+            'day2_paid_meal_allowed_for_below_threshold': true,
+            'days': [
+              {
+                'day': 1,
+                'title': 'Day 1 – School Festival',
+                'date': '2027-01-15',
+                'level': 'SCHOOL',
+              },
+            ],
+          },
+        });
+      }
+      return http.Response('{}', 404);
+    });
+
+    await tester.pumpWidget(
+      VibranzaStaffApp.createDefault(
+        apiClient: ApiClient(
+          httpClient: mockHttp,
+          baseUrl: 'https://test.vibranza.local/api',
+        ),
+        tokenStorage: storage,
+        scannerBuilder: _stubScanner,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('DAY 1 • SCHOOL'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('module_kitchen_duty')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Day 1 Kitchen Duty'), findsOneWidget);
+    expect(find.byKey(const Key('kitchen_day_1_card')), findsOneWidget);
+    expect(find.byKey(const Key('kitchen_day_2_card')), findsNothing);
+    expect(find.text('SCAN TICKET (DAY 1)'), findsOneWidget);
+  });
+
+  testWidgets('Both Day 1 and Day 2 kitchen flags show interactive day selector',
+      (WidgetTester tester) async {
+    final storage = MemoryTokenStorage()..token = 'kitchen-both-token';
+    final mockHttp = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/staff-app/auth/me/')) {
+        return _jsonResp({
+          'success': true,
+          'group': {
+            'id': 10,
+            'name': 'Kitchen Crew All',
+            'username': 'kitchen_all',
+            'can_day1_kitchen': true,
+            'can_day2_kitchen': true,
+            'can_kitchen_duty': true,
+            'is_active': true,
+            'assigned_events': [],
+          },
+        });
+      }
+      if (path.endsWith('/staff-app/kitchen/config/')) {
+        return _jsonResp({
+          'success': true,
+          'config': {
+            'can_day1_kitchen': true,
+            'can_day2_kitchen': true,
+            'day1_school_entry_fee': '100.00',
+            'day1_school_meal_policy': 'PAID_ONLY',
+            'day2_free_meal_min_competitions': 2,
+            'day2_free_concert_min_competitions': 3,
+            'day2_paid_meal_allowed_for_below_threshold': true,
+            'days': [
+              {'day': 1, 'title': 'Day 1 – School Festival', 'date': '2027-01-15', 'level': 'SCHOOL'},
+              {'day': 2, 'title': 'Day 2 – College Festival', 'date': '2027-01-16', 'level': 'COLLEGE'},
+            ],
+          },
+        });
+      }
+      return http.Response('{}', 404);
+    });
+
+    await tester.pumpWidget(
+      VibranzaStaffApp.createDefault(
+        apiClient: ApiClient(
+          httpClient: mockHttp,
+          baseUrl: 'https://test.vibranza.local/api',
+        ),
+        tokenStorage: storage,
+        scannerBuilder: _stubScanner,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('DAY 1 & DAY 2'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('module_kitchen_duty')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('SELECT FESTIVAL DAY'), findsOneWidget);
+    expect(find.byKey(const Key('kitchen_day_1_card')), findsOneWidget);
+    expect(find.byKey(const Key('kitchen_day_2_card')), findsOneWidget);
+    expect(find.text('SCAN TICKET (DAY 1)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('kitchen_day_2_card')));
+    await tester.pumpAndSettle();
+    expect(find.text('SCAN TICKET (DAY 2)'), findsOneWidget);
   });
 
   testWidgets('Network error shows user-friendly offline message on login',
@@ -665,7 +814,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining('Server URL not set'),
+      find.textContaining('Server URL not configured in this CI/CD build.'),
       findsOneWidget,
     );
 
@@ -675,7 +824,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining('Backend Server URL is not configured'),
+      find.textContaining('Backend Server URL is not configured in this build.'),
       findsOneWidget,
     );
   });

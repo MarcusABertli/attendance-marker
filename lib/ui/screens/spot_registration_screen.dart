@@ -175,6 +175,28 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
                     Text(res.participantName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
                     Text('${res.eventName} • Fee ₹${res.calculatedFee} (${res.paymentStatus})'),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: VibranzaTheme.successGreen.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: VibranzaTheme.successGreen.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Text(
+                        'ATTENDANCE: ${res.attendanceStatus}',
+                        style: const TextStyle(
+                          color: VibranzaTheme.successGreen,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
                     if (res.emailMessage.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(

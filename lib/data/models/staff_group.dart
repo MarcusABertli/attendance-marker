@@ -120,8 +120,8 @@ class StaffGroup {
   final int id;
   final String name;
   final String username;
-  final bool canSpotRegister;
-  final bool canKitchenDuty;
+  final bool canDay1Kitchen;
+  final bool canDay2Kitchen;
   final bool canEntryVerify;
   final bool isActive;
   final List<AssignedEvent> assignedEvents;
@@ -130,14 +130,19 @@ class StaffGroup {
     required this.id,
     required this.name,
     required this.username,
-    required this.canSpotRegister,
-    required this.canKitchenDuty,
+    required this.canDay1Kitchen,
+    required this.canDay2Kitchen,
     required this.canEntryVerify,
     required this.isActive,
     required this.assignedEvents,
   });
 
   bool get hasEventDuty => assignedEvents.isNotEmpty;
+  bool get canKitchenDuty => canDay1Kitchen || canDay2Kitchen;
+  List<int> get allowedKitchenDays => [
+        if (canDay1Kitchen) 1,
+        if (canDay2Kitchen) 2,
+      ];
 
   factory StaffGroup.fromJson(Map<String, dynamic> json) {
     final rawEvents = json['assigned_events'];
@@ -154,8 +159,8 @@ class StaffGroup {
       id: (json['id'] as num?)?.toInt() ?? 0,
       name: json['name']?.toString() ?? 'Staff Group',
       username: json['username']?.toString() ?? '',
-      canSpotRegister: json['can_spot_register'] == true,
-      canKitchenDuty: json['can_kitchen_duty'] == true,
+      canDay1Kitchen: json['can_day1_kitchen'] == true,
+      canDay2Kitchen: json['can_day2_kitchen'] == true,
       canEntryVerify: canVerify,
       isActive: json['is_active'] != false,
       assignedEvents: events,

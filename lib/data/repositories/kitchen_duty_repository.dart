@@ -15,7 +15,6 @@ class KitchenDutyRepository {
   Future<KitchenScanResult> validateTicket({
     required String qrPayload,
     required int day,
-    int memberIndex = 0,
   }) async {
     try {
       final data = await _api.post(
@@ -23,7 +22,6 @@ class KitchenDutyRepository {
         body: {
           'qr_payload': qrPayload.trim(),
           'day': day,
-          'member_index': memberIndex,
         },
       );
       return KitchenScanResult.fromJson(data);
@@ -41,7 +39,6 @@ class KitchenDutyRepository {
   Future<KitchenScanResult> confirmMeal({
     required String qrPayload,
     required int day,
-    int memberIndex = 0,
   }) async {
     try {
       final data = await _api.post(
@@ -49,7 +46,6 @@ class KitchenDutyRepository {
         body: {
           'qr_payload': qrPayload.trim(),
           'day': day,
-          'member_index': memberIndex,
         },
       );
       return KitchenScanResult.fromJson(data);

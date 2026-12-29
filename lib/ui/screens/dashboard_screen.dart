@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/vibranza_theme.dart';
 import '../../state/auth_controller.dart';
+import '../../state/event_duty_controller.dart';
+import '../../state/kitchen_duty_controller.dart';
 import '../widgets/qr_scanner_view.dart';
 import 'event_duty_screen.dart';
 import 'kitchen_duty_screen.dart';
@@ -26,6 +28,23 @@ class DashboardScreen extends StatelessWidget {
 
     final hasEventDuty = group.hasEventDuty;
     final hasKitchenDuty = group.canKitchenDuty;
+    final hasSpotEvents = group.assignedEvents.any((e) => e.allowsSpotRegistration);
+
+    final String kitchenBadge;
+    final String kitchenSubtitle;
+    if (group.canDay1Kitchen && group.canDay2Kitchen) {
+      kitchenBadge = 'DAY 1 & DAY 2';
+      kitchenSubtitle =
+          'Verify Day 1 School & Day 2 College food eligibility and confirm meal coupons.';
+    } else if (group.canDay1Kitchen) {
+      kitchenBadge = 'DAY 1 • SCHOOL';
+      kitchenSubtitle =
+          'Verify Day 1 School food eligibility and confirm meal coupons.';
+    } else {
+      kitchenBadge = 'DAY 2 • COLLEGE';
+      kitchenSubtitle =
+          'Verify Day 2 College food eligibility and confirm meal coupons.';
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -59,7 +78,13 @@ class DashboardScreen extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Sign Out',
-            onPressed: auth.isBusy ? null : auth.logout,
+            onPressed: auth.isBusy
+                ? null
+                : () async {
+                    context.read<EventDutyController>().reset();
+                    context.read<KitchenDutyController>().reset();
+                    await auth.logout();
+                  },
             icon: const Icon(Icons.logout_rounded),
           ),
         ],
@@ -141,13 +166,13 @@ class DashboardScreen extends StatelessWidget {
                           icon: Icons.event_available,
                         ),
                         _PermissionChip(
-                          label: 'Spot Registration',
-                          active: group.canSpotRegister,
-                          icon: Icons.person_add_alt_1,
+                          label: 'Day 1 Kitchen',
+                          active: group.canDay1Kitchen,
+                          icon: Icons.restaurant_rounded,
                         ),
                         _PermissionChip(
-                          label: 'Kitchen Duty',
-                          active: group.canKitchenDuty,
+                          label: 'Day 2 Kitchen',
+                          active: group.canDay2Kitchen,
                           icon: Icons.restaurant_rounded,
                         ),
                       ],
@@ -171,8 +196,9 @@ class DashboardScreen extends StatelessWidget {
               _ModuleCard(
                 key: const Key('module_event_duty'),
                 title: 'Event Duty',
-                subtitle:
-                    'Scan QR attendance, verify ₹100 school entry${group.canSpotRegister ? ', and spot register' : ''}.',
+                subtitle: hasSpotEvents
+                    ? 'Scan QR attendance, verify ₹100 school entry, and spot register enabled events.'
+                    : 'Scan QR attendance and verify ₹100 school entry.',
                 badge: '${group.assignedEvents.length} EVENT(S)',
                 icon: Icons.qr_code_scanner_rounded,
                 accentColor: scheme.primary,
@@ -189,12 +215,12 @@ class DashboardScreen extends StatelessWidget {
               _ModuleCard(
                 key: const Key('module_kitchen_duty'),
                 title: 'Kitchen Duty',
-                subtitle:
-                    'Verify Day 1 School & Day 2 College food eligibility and confirm meal coupons.',
-                badge: 'MEAL DESK',
+                subtitle: kitchenSubtitle,
+                badge: kitchenBadge,
                 icon: Icons.restaurant_menu_rounded,
                 accentColor: const Color(0xFFF59E0B),
                 onTap: () {
+                  context.read<KitchenDutyController>().syncFromGroup(group);
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => KitchenDutyScreen(scannerBuilder: scannerBuilder),
