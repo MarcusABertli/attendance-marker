@@ -134,8 +134,6 @@ class _AppRootViewState extends State<_AppRootView> {
       navigatorKey: _navKey,
       title: 'VIBRANZA Staff',
       debugShowCheckedModeBanner: false,
-      builder: (context, child) =>
-          MaterialUiCompatibilityBridge(child: child ?? const SizedBox()),
       theme: VibranzaTheme.lightTheme(),
       darkTheme: VibranzaTheme.darkTheme(),
       themeMode: auth.themeMode,

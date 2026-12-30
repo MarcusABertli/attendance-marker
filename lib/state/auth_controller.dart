@@ -26,12 +26,10 @@ class AuthController extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.dark;
 
   AuthController({
-    required ApiClient apiClient,
-    required TokenStorage storage,
-    required AuthRepository authRepository,
-  })  : _apiClient = apiClient,
-        _storage = storage,
-        _authRepository = authRepository {
+    required this._apiClient,
+    required this._storage,
+    required this._authRepository,
+  }) {
     _apiClient.onUnauthorized = handleSessionExpired;
   }
 
